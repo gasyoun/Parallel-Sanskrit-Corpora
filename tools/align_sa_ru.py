@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 from pathlib import Path
@@ -34,11 +35,24 @@ def load_streams(jsonl_paths: list[Path]):
     gold: set[tuple[int, int]] = set()
     for path in jsonl_paths:
         groups: dict[str, dict[str, dict]] = {}
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line_no, line in enumerate(
+                path.read_text(encoding="utf-8").splitlines(), 1):
             if not line.strip():
                 continue
-            row = json.loads(line)
-            groups.setdefault(row["group"], {})[row["seg"]] = row
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError as e:
+                raise ValueError(f"{path}:{line_no}: invalid JSON: {e}") from e
+            missing = [k for k in ("group", "seg", "text") if k not in row]
+            if missing:
+                raise ValueError(
+                    f"{path}:{line_no}: missing key(s): {', '.join(missing)}")
+            grp = groups.setdefault(row["group"], {})
+            if row["seg"] in grp:
+                raise ValueError(
+                    f"{path}:{line_no}: duplicate seg={row['seg']!r} "
+                    f"for group={row['group']!r}")
+            grp[row["seg"]] = row
         for gname in groups:  # insertion order = reading order
             g = groups[gname]
             sa_row, ru_row = g.get("sa"), g.get("ru")
@@ -76,6 +90,41 @@ def evaluate(sa_sents, ru_sents, gold, max_merge=2):
             "n_ru_sentences": len(ru_sents)}, blocks
 
 
+def _csv_cell(value: str) -> str:
+    """Neutralise spreadsheet formula injection in a text cell."""
+    return "'" + value if value[:1] in ("=", "+", "-", "@") else value
+
+
+def write_predictions(path: Path, blocks, sa_sents, ru_sents, gold) -> None:
+    with path.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh, lineterminator="\n")
+        w.writerow(["sa_idx", "ru_idx", "sa_text", "ru_text", "in_gold"])
+        for sa_is, ru_is in blocks:
+            for i in sa_is:
+                for j in ru_is:
+                    ok = "1" if (i, j) in gold else "0"
+                    w.writerow([i, j, _csv_cell(sa_sents[i][:80]),
+                                _csv_cell(ru_sents[j][:80]), ok])
+
+
+def _csv_cell(text: str) -> str:
+    # Spreadsheet formula-injection guard: a cell starting with =, +, -
+    # or @ executes when the CSV is opened in a spreadsheet.
+    return "'" + text if text[:1] in ("=", "+", "-", "@") else text
+
+
+def write_predictions(path: Path, blocks, sa_sents, ru_sents, gold) -> None:
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh, lineterminator="\n")
+        w.writerow(["sa_idx", "ru_idx", "sa_text", "ru_text", "in_gold"])
+        for sa_is, ru_is in blocks:
+            for i in sa_is:
+                for j in ru_is:
+                    ok = "1" if (i, j) in gold else "0"
+                    w.writerow([i, j, _csv_cell(sa_sents[i][:80]),
+                                _csv_cell(ru_sents[j][:80]), ok])
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -102,14 +151,7 @@ def main() -> int:
         json.dumps(metrics, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8")
     pred_path = args.out / "predictions.csv"
-    with open(pred_path, "w", encoding="utf-8") as fh:
-        fh.write("sa_idx,ru_idx,sa_text,ru_text,in_gold\n")
-        for sa_is, ru_is in blocks:
-            for i in sa_is:
-                for j in ru_is:
-                    ok = "1" if (i, j) in gold else "0"
-                    fh.write(f'{i},{j},"{sa_sents[i][:80]}","'
-                             f'{ru_sents[j][:80]}",{ok}\n')
+    write_predictions(pred_path, blocks, sa_sents, ru_sents, gold)
     print(json.dumps(metrics, ensure_ascii=False, indent=2))
     print(f"wrote {pred_path} and {summary_path}")
     return 0

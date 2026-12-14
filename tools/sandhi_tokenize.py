@@ -41,12 +41,25 @@ def normalize(text: str) -> str:
 def split_clitic(word: str) -> list[str]:
     """Split one sandhi-glued word into host + clitic where the shape fits."""
     for clit in CLITICS:
+        if clit == "eva":
+            # Guṇa sandhi: host-final a/ā + eva surfaces as ...aiva/āiva.
+            # The diphthong vowel belongs to the host; strip only "iva"
+            # ("rāmasyaiva" -> rāmasya + eva, not rāmasyai + va).
+            for v in ("a", "ā"):
+                if word.endswith(v + "iva") and len(word) - 3 >= 2:
+                    return [word[:-3], clit]
         for seam in _SEAM[clit]:
-            for vowel in ("a", "ā", "i", "ī", "u", "ū", "e", "o"):
-                suffix = vowel + clit if seam == clit[0] else seam
-                if word.endswith(suffix) and len(word) - len(suffix) >= 2:
-                    host = word[: len(word) - len(suffix)]
-                    return [host, clit]
+            if seam == clit[0] and len(seam) == 1:
+                # Consonant-initial clitic (ca/na/va/hi): the vowel before
+                # the full clitic is the host's final vowel — no fusion
+                # happens before a consonant, so keep it with the host
+                # ("dharmakṣetreca" -> dharmakṣetre + ca, not dharmakṣetr).
+                for vowel in ("a", "ā", "i", "ī", "u", "ū", "e", "o"):
+                    suffix = vowel + clit
+                    if word.endswith(suffix) and len(word) - len(clit) >= 2:
+                        return [word[: len(word) - len(clit)], clit]
+            elif word.endswith(seam) and len(word) - len(seam) >= 2:
+                return [word[: len(word) - len(seam)], clit]
     return [word]
 
 
@@ -69,7 +82,10 @@ def sentences_sa(text: str) -> list[str]:
     parts = [p.strip() for p in re.split(r"[।॥]+", text) if p.strip()]
     kept = [p for p in parts
             if not _LABEL_RE.match(p) and p.strip(". ")]
-    return kept or ([text.strip()] if text.strip() else [])
+    if kept:
+        return kept
+    stripped = text.strip()
+    return [stripped] if stripped and not _LABEL_RE.match(stripped) else []
 
 
 def main() -> int:

@@ -1,0 +1,32 @@
+name: tests
+
+# Bughunt 14-12-2026: the test suites existed but no CI ran them, so a red
+# suite could sit unnoticed. Actions pinned to full SHAs like secret-scan.yml.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Byte-compile all sources
+        run: python3 -m py_compile tools/*.py tests/*.py .githooks/*.py
+      - name: Aligner tests
+        run: python3 tests/test_aligner.py
+      - name: Baseline-builder tests
+        run: python3 tests/test_build_baseline.py

@@ -73,12 +73,40 @@ def sentences_ru(text: str) -> list[str]:
     return [p for p in parts if p]
 
 
+def _sa_content_tokens(sa_tokens: list[str]) -> set[str]:
+    """Transliterated SA content-token set.
+
+    A token survives only when its transliteration is at least 3 chars:
+    the empty string (all chars unmapped, e.g. 'xxx') is a substring of
+    every RU token and would bridge any pair, and 1-2 char outputs are
+    substring bait ('аг' inside 'бумага'). Mirrors the len>=3 input filter.
+    """
+    out: set[str] = set()
+    for t in sa_tokens:
+        if len(t) < 3:
+            continue
+        tr = transliterate_iast(t)
+        if len(tr) >= 3:
+            out.add(tr)
+    return out
+
+
+def _shared_count(sa_t: set[str], ru: set[str]) -> int:
+    shared = 0
+    for s in sa_t:
+        for r in ru:
+            if s and r and (s in r or r in s):
+                shared += 1
+                break
+    return shared
+
+
 def lexical_overlap(sa_tokens: list[str], ru_sentence: str) -> float:
     """Jaccard of transliterated SA content tokens vs RU content tokens."""
     ru = ru_tokens(ru_sentence)
     if not ru:
         return 0.0
-    sa_t = {transliterate_iast(t) for t in sa_tokens if len(t) >= 3}
+    sa_t = _sa_content_tokens(sa_tokens)
     if not sa_t:
         return 0.0
     # fuzzy containment: a translit token counts as shared when one side
@@ -106,15 +134,32 @@ def align(sa: list[list[str]], ru: list[str], ru_raw: list[str] | None = None,
     """Monotonic DP alignment. `sa` = pre-tokenized SA sentences; `ru` = RU
     sentence strings. Returns blocks ((sa_idx, ...), (ru_idx, ...)) covering
     every index exactly once (skips appear as an empty opposite side)."""
-    ru_raw = ru_raw or ru
+    if ru_raw is None:
+        ru_raw = ru
+    if len(ru_raw) != len(ru):
+        raise ValueError(
+            f"ru_raw length {len(ru_raw)} does not match ru length {len(ru)}")
     n, m = len(sa), len(ru)
 
+    # Precompute per-sentence material once: the DP asks for O(n*m) block
+    # scores, and re-transliterating / re-tokenising per block made the
+    # 135x136 fixture take ~25 s (bughunt F3, 14-12-2026).
+    sa_sets = [_sa_content_tokens(s) for s in sa]
+    ru_sets = [ru_tokens(t) for t in ru_raw]
+    sa_lens = [len(s) for s in sa]
+    ru_lens = [len(t.split()) for t in ru_raw]
+
     def block_score(sa_is: tuple[int, ...], ru_is: tuple[int, ...]) -> float:
-        toks = [t for i in sa_is for t in sa[i]]
-        text = " ".join(ru_raw[i] for i in ru_is)
-        return (w_lex * lexical_overlap(toks, text)
-                + w_len * length_fit(sum(len(sa[i]) for i in sa_is),
-                                     sum(len(ru_raw[i].split()) for i in ru_is)))
+        sa_t: set[str] = set()
+        for i in sa_is:
+            sa_t |= sa_sets[i]
+        ru_t: set[str] = set()
+        for i in ru_is:
+            ru_t |= ru_sets[i]
+        lex = _shared_count(sa_t, ru_t) / len(sa_t | ru_t) if sa_t and ru_t else 0.0
+        return (w_lex * lex
+                + w_len * length_fit(sum(sa_lens[i] for i in sa_is),
+                                     sum(ru_lens[i] for i in ru_is)))
 
     # dp[i][j] = best score aligning sa[:i] with ru[:j]
     NEG = -1e9
