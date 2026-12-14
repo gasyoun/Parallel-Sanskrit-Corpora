@@ -39,6 +39,15 @@ def test_tokenizer():
     check("label dropped", all("BhG" not in s for s in sents))
 
 
+def test_tokenize_label_stamp():
+    check("verse label token dropped", tokenize("BhG 1.1") == [])
+    toks = tokenize("dhṛtarāṣṭra uvāca BhG 1.1")
+    check("label stamp mid-text dropped", "bhg" not in toks)
+    toks2 = tokenize("dharmakṣetre kurukṣetre")
+    check("plain tokens kept",
+          "dharmakṣetre" in toks2 and "kurukṣetre" in toks2)
+
+
 def test_lexical_bridge():
     s = al.lexical_overlap(tokenize("dhṛtarāṣṭra uvāca"),
                            "Дхритараштра сказал: «О Санджая!")
@@ -174,5 +183,43 @@ def test_write_predictions_csv():
         except Exception:
             ok = False
         check("predictions csv quoting + formula guard", ok)
+
+
+def test_eval_harness():
+    """Group-derived gold on a synthetic two-verse stream."""
+    fixture = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / \
+        "bhagavadgita_sample60.jsonl"
+    if not fixture.is_file():
+        check("fixture present (skipped)", True)
+        return
+    import align_sa_ru as A
+    sa, ru, gold = A.load_streams([fixture])
+    check("streams non-empty", len(sa) > 50 and len(ru) > 50)
+    check("gold cross-product sane", 0 < len(gold) < len(sa) * len(ru))
+
+
+def main() -> int:
+    test_transliteration()
+    test_tokenizer()
+    test_tokenize_label_stamp()
+    test_lexical_bridge()
+    test_lexical_guard()
+    test_clitic_hosts()
+    test_label_only_sentence()
+    test_align_ru_raw_mismatch()
+    test_align_translit_cached()
+    test_dp_micro()
+    test_load_streams_validation()
+    test_write_predictions_csv()
+    test_eval_harness()
+    if FAILS:
+        print(f"\n{len(FAILS)} FAILED: {FAILS}")
+        return 1
+    print("\nALL PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
 
 

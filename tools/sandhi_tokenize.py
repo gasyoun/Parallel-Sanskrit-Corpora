@@ -64,9 +64,30 @@ def split_clitic(word: str) -> list[str]:
 
 
 def tokenize(text: str) -> list[str]:
-    """Alignment tokens for an IAST sentence (normalized, clitic-split)."""
+    """Alignment tokens for an IAST sentence (normalized, clitic-split).
+
+    Verse-label stamps ("BhG 1.1" — an ASCII letter chunk plus a
+    digit-bearing chunk, the same shape sentences_sa drops) are removed
+    first; otherwise the stamp's letters survive digit/punctuation
+    stripping as a junk token ('bhg' — ZJ1, 14-12-2026).
+    """
+    chunks = normalize(text).split()
+    kept: list[str] = []
+    i = 0
+    while i < len(chunks):
+        chunk = chunks[i].strip("।॥")
+        if re.fullmatch(r"[A-Za-z]{1,4}[\d.,:;-]+", chunk):
+            i += 1
+            continue
+        if (i + 1 < len(chunks)
+                and re.fullmatch(r"[A-Za-z]{1,4}", chunk.rstrip(".,:;-"))
+                and re.fullmatch(r"[\d.,:;-]+", chunks[i + 1].strip("।॥"))):
+            i += 2
+            continue
+        kept.append(chunks[i])
+        i += 1
     out: list[str] = []
-    for raw in _SPLIT_RE.split(normalize(text.translate(str.maketrans("", "", _STRIP)))):
+    for raw in _SPLIT_RE.split(" ".join(kept).translate(str.maketrans("", "", _STRIP))):
         if not raw or raw in (".", ".."):
             continue
         out.extend(split_clitic(raw.strip("।॥")))
