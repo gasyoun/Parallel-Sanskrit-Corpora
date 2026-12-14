@@ -150,3 +150,34 @@ labels via `sentences_sa` first); `pāṇḍavāścaiva` keeps the fused `ca`
 inside the host token (conservative by design).
 
 _Dr. Mārcis Gasūns_
+
+## Addendum 14-12-2026 (ZJ1 execution, same day)
+
+Executing GTD row `ZJ1` (the two by-design residuals above) surfaced a
+defect in this hunt's own landing: `tests/test_aligner.py` as merged by
+PR #17 was truncated — no `main()` and no `test_eval_harness` — so the
+`tests` CI job exited 0 without running a single check (vacuous pass;
+`test_build_baseline.py` was intact). The truncation came from an
+editing mishap during the hunt-day dedupe of doubled test blocks.
+Restored here: `test_eval_harness` + `main()` calling every defined
+test. With the runner restored, all PR #17 pins pass on the merged
+sources (29 checks) — the code fixes were sound; only their CI
+guard was absent.
+
+ZJ1 dispositions:
+
+- **`parse_file` verdict-less groups — FIXED.** A group with a target
+  label and text but no verdict field (`len(body) < 2`) is truncated
+  junk, now counted malformed instead of appended as a match.
+  Delta-bearing `[text, '', delta]` groups still count. Real-data
+  verdict distribution already implied zero such groups (GOOD+PARTLY
+  summed to the match total), and `--check` still passes 200/200.
+  Pin: `test_parse_truncated_group`.
+- **`tokenize()` verse-label tokens — FIXED.** Direct-API
+  `tokenize("BhG 1.1")` yielded `['bhg']`. `tokenize` now drops
+  label stamps (ASCII letter chunk + digit-bearing chunk, or a single
+  glued chunk) before stripping, mirroring `sentences_sa`; diacritic
+  tokens are untouched. Pin: `test_tokenize_label_stamp`. Fixture
+  metrics unchanged (`--check` PASS).
+
+_Dr. Mārcis Gasūns_

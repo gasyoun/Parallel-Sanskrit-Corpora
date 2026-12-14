@@ -75,10 +75,24 @@ def test_recall_identity():
         B.LIVE_DIR = orig
 
 
+def test_parse_truncated_group():
+    with tempfile.TemporaryDirectory() as d:
+        # Group = target label + text only (no verdict field): truncated
+        # junk, not a match (ZJ1, 14-12-2026).
+        line = ("Divyāvadāna Divyāv, 13: 13;1;src text here;"
+                "Other Title, 2: 2;target text\n")
+        p = Path(d) / "7_x.csv"
+        p.write_text(line, encoding="utf-8")
+        matches, _n_seg, n_bad = B.parse_file(p)
+        check("verdict-less group not a match", len(matches) == 0)
+        check("verdict-less group counted malformed", n_bad >= 1)
+
+
 def main() -> int:
     test_empty_live_dir()
     test_dcs_text_id()
     test_recall_identity()
+    test_parse_truncated_group()
     if FAILS:
         print(f"\n{len(FAILS)} FAILED: {FAILS}")
         return 1

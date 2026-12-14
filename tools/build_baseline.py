@@ -96,7 +96,9 @@ def parse_file(path: Path):
             for gi, start in enumerate(starts):
                 end = starts[gi + 1] if gi + 1 < len(starts) else len(fields)
                 body = fields[start + 1 : end]
-                if not body:
+                if len(body) < 2:
+                    # No verdict field: truncated group, not a match.
+                    # ([text, '', delta] still counts — delta-bearing.)
                     n_malformed += 1
                     continue
                 tgt_label = fields[start]
