@@ -95,7 +95,7 @@ def parse_file(path: Path):
             starts = [i for i in range(3, len(fields)) if LABEL_RE.match(fields[i].strip())]
             for gi, start in enumerate(starts):
                 end = starts[gi + 1] if gi + 1 < len(starts) else len(fields)
-                body = [f for f in fields[start + 1 : end] if True]
+                body = fields[start + 1 : end]
                 if not body:
                     n_malformed += 1
                     continue
@@ -128,6 +128,22 @@ def pair_hash(m) -> str:
     ).hexdigest()
 
 
+def dcs_text_id(filename: str) -> int:
+    m = re.match(r"(\d+)", filename)
+    if not m:
+        raise ValueError(
+            f"{filename}: expected '<numeric_id>_...' DCS export filename")
+    return int(m.group(1))
+
+
+def dcs_text_id(filename: str) -> int:
+    m = re.match(r"(\d+)", filename)
+    if not m:
+        raise ValueError(
+            f"{filename}: expected '<numeric_id>_...' DCS export filename")
+    return int(m.group(1))
+
+
 def load_live():
     files = sorted(LIVE_DIR.glob("*.csv"))
     all_matches = []
@@ -139,7 +155,7 @@ def load_live():
         tgt_titles = {parse_label(m["tgt_label"])[0] for m in matches}
         per_file[p.name] = {
             "file": p.name,
-            "dcs_text_id": int(p.name.split("_", 1)[0]),
+            "dcs_text_id": dcs_text_id(p.name),
             "segments": n_seg,
             "matches": len(matches),
             "malformed_lines": n_bad,
@@ -217,6 +233,8 @@ def recall_check(sample, archive_hashes):
             and f["src_seg"] == m["src_seg"]
             and f["tgt_label"] == m["tgt_label"]
             and f["verdict"] == m["verdict"]
+            and f["tgt_text"] == m["tgt_text"]
+            and f["delta"] == m["delta"]
             for f in fresh
         )
         roundtrip_hits += 1 if found else 0
@@ -257,6 +275,9 @@ def main() -> int:
         return 1
 
     files, all_matches, per_file = load_live()
+    if not files:
+        print(f"FAIL: no CSV files in dataset dir: {LIVE_DIR}")
+        return 1
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
     # joined metrics file: one row per source-passage CSV
