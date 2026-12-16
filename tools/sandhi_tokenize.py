@@ -30,8 +30,8 @@ _SEAM = {
     "hi": ("h", "hi"),
     "sma": ("sm", "sma"),
 }
-_SPLIT_RE = re.compile(r"[\s,;:!?'\"()\[\]0-9–—-]+")
-_STRIP = "।॥॰.'\"«»()[]?!,:;0123456789"
+_SPLIT_RE = re.compile(r'[\s।॥॰."«»()\[\]?!,:;0-9–—-]+')
+_LABEL_RE = re.compile(r"^[A-Za-z]{1,4}?\s*[\d\s.,:;-]*\d[\d\s.,:;-]*$")
 
 
 def normalize(text: str) -> str:
@@ -76,25 +76,22 @@ def tokenize(text: str) -> list[str]:
     i = 0
     while i < len(chunks):
         chunk = chunks[i].strip("।॥")
-        if re.fullmatch(r"[A-Za-z]{1,4}[\d.,:;-]+", chunk):
+        if _LABEL_RE.fullmatch(chunk):
             i += 1
             continue
         if (i + 1 < len(chunks)
-                and re.fullmatch(r"[A-Za-z]{1,4}", chunk.rstrip(".,:;-"))
-                and re.fullmatch(r"[\d.,:;-]+", chunks[i + 1].strip("।॥"))):
+                and _LABEL_RE.fullmatch(chunk + " " + chunks[i + 1].strip("।॥"))):
             i += 2
             continue
         kept.append(chunks[i])
         i += 1
     out: list[str] = []
-    for raw in _SPLIT_RE.split(" ".join(kept).translate(str.maketrans("", "", _STRIP))):
-        if not raw or raw in (".", ".."):
-            continue
-        out.extend(split_clitic(raw.strip("।॥")))
+    # Punctuation separates words even without surrounding whitespace.
+    # Preserve the previous elision handling for an internal apostrophe.
+    for raw in _SPLIT_RE.split(" ".join(kept).replace("'", "")):
+        if raw:
+            out.extend(split_clitic(raw))
     return out
-
-
-_LABEL_RE = re.compile(r"^[A-Za-z]{1,4}?\s*[\d\s.,:;-]*\d[\d\s.,:;-]*$")
 
 
 def sentences_sa(text: str) -> list[str]:

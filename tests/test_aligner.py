@@ -48,6 +48,15 @@ def test_tokenize_label_stamp():
           "dharmakṣetre" in toks2 and "kurukṣetre" in toks2)
 
 
+def test_tokenize_punctuation():
+    # Punctuation alone does not turn a short Sanskrit word into a label.
+    assert tokenize("yoga, iti.") == ["yoga", "iti"]
+    assert tokenize("ca ; iti") == ["ca", "iti"]
+    assert tokenize("rāma,sītā।guruḥ") == ["rāma", "sītā", "guruḥ"]
+    assert tokenize("so'ham") == ["soham"]
+    assert tokenize("BhG1.1॥ yoga; BhG 1.2") == ["yoga"]
+
+
 def test_lexical_bridge():
     s = al.lexical_overlap(tokenize("dhṛtarāṣṭra uvāca"),
                            "Дхритараштра сказал: «О Санджая!")
@@ -202,6 +211,7 @@ def main() -> int:
     test_transliteration()
     test_tokenizer()
     test_tokenize_label_stamp()
+    test_tokenize_punctuation()
     test_lexical_bridge()
     test_lexical_guard()
     test_clitic_hosts()
