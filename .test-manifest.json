@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "generated_utc": "2026-12-25T13:31Z",
+  "verdict": "tests",
+  "tests": {
+    "tests/test_aligner.py": "unreviewed",
+    "tests/test_build_baseline.py": "unreviewed",
+    "tools/test_manifest_gate.py": "unreviewed"
+  }
+}
